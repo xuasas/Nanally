@@ -21,17 +21,6 @@ namespace VPet_Simulator.Windows.Interface
         void SetZoomLevel(double level);
 
         /// <summary>
-        /// 获取当前播放声音的大小
-        /// </summary>
-        double VoiceVolume { get; }
-
-        /// <summary>
-        /// 设置播放声音的大小
-        /// </summary>
-        /// <param name="volume">声音大小</param>
-        void SetVoiceVolume(double volume);
-
-        /// <summary>
         /// 获取当前自动保存的频率（分钟）
         /// </summary>
         int AutoSaveInterval { get; }

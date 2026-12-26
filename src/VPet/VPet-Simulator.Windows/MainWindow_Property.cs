@@ -1,4 +1,4 @@
-using LinePutScript.Dictionary;
+﻿using LinePutScript.Dictionary;
 using LinePutScript.Localization.WPF;
 using System;
 using System.Collections.Generic;
@@ -39,7 +39,6 @@ public partial class MainWindow
     /// 所有食物
     /// </summary>
     public List<Food> Foods { get; } = new List<Food>();
-    public List<Photo> Photos { get; } = new List<Photo>();
 
     public GameSave_v2 GameSavesData { get; set; } = new GameSave_v2("VPET");
     public List<Buff.Effect> BuffEffects { get; set; } = new List<Buff.Effect>();

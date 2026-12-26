@@ -6,21 +6,6 @@
 		<AssemblyName>Nanally.DesktopPet</AssemblyName>
 		<RootNamespace>VPet_Simulator.Windows</RootNamespace>
 		<LangVersion>latest</LangVersion>
-		
-		
-		
-		
-		
-		
-		
-		
-		
-		
-		
-		
-		
-		
-		
 		<UseWPF>true</UseWPF>
 		<UseWindowsForms>true</UseWindowsForms>
 		<ImportWindowsDesktopTargets>true</ImportWindowsDesktopTargets>
@@ -55,8 +40,6 @@
 		<NoWarn>1701;1702;0090</NoWarn>
 		<DebugType>embedded</DebugType>
 	</PropertyGroup>
-	
-	
 	<ItemGroup>
 		<Compile Remove="GameAssets\**" />
 		<Compile Remove="mod\**" />
@@ -68,7 +51,6 @@
 		<Page Remove="mod\**" />
 	</ItemGroup>
 	<ItemGroup>
-		<None Remove="mklink.bat" />
 		<None Remove="Res\hash0.png" />
 		<None Remove="Res\hash1.png" />
 		<None Remove="Res\hash2.png" />
@@ -124,8 +106,6 @@
 		<None Remove="Res\img\r_worktime_5.png" />
 		<None Remove="Res\img\r_worktime_6.png" />
 		<None Remove="Res\Inventory.png" />
-
-		<None Remove="快捷键通用注解.md" />
 	</ItemGroup>
 	<ItemGroup>
 		<Resource Include="Res\hash0.png" />
@@ -226,13 +206,6 @@
 	  <ProjectReference Include="..\VPet-Simulator.Windows.Interface\VPet-Simulator.Windows.Interface.csproj" />
 	</ItemGroup>
 	<ItemGroup>
-		
-		
-		
-		
-		
-		
-		
 		
 		
 		

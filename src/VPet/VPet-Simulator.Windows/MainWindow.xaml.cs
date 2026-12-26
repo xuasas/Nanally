@@ -1,4 +1,4 @@
-using LinePutScript;
+﻿using LinePutScript;
 using LinePutScript.Dictionary;
 using LinePutScript.Localization.WPF;
 using Panuon.WPF.UI;
@@ -187,7 +187,8 @@ namespace VPet_Simulator.Windows
             e.Cancel = true;
             Close();
         }
-        public new async void Close()
+        public new void Close() => _ = CloseAsync();
+        private async Task CloseAsync()
         {
             if (closeStarted) return;
             closeStarted = true;
@@ -203,6 +204,10 @@ namespace VPet_Simulator.Windows
                     Main.Display(GraphType.Shutdown, AnimatType.Single, () => shutdown.TrySetResult());
                     await Task.WhenAny(shutdown.Task, Task.Delay(2000));
                 }
+            }
+            catch (Exception exception)
+            {
+                LocalLogWriter.Write(Path.Combine(ApplicationPaths.LogDirectory, "runtime-events.log"), $"{DateTimeOffset.Now:o} close {exception.GetType().Name}");
             }
             finally
             {
@@ -246,9 +251,9 @@ namespace VPet_Simulator.Windows
             Fall?.Dispose(); Fall = null; GravityWalk?.Dispose();
             if (App.MainWindows.Count <= 1)
             {
-                Task.Run(() =>
+                _ = Task.Run(async () =>
                 {
-                    Thread.Sleep(10000);//等待10秒不退出强退
+                    await Task.Delay(10000).ConfigureAwait(false);//等待10秒不退出强退
                     Environment.Exit(0);
                 });
                 try

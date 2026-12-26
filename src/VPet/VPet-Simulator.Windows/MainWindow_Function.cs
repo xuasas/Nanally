@@ -17,7 +17,6 @@ using VPet_Simulator.Windows.Interface;
 using static VPet_Simulator.Core.GraphHelper;
 using static VPet_Simulator.Core.GraphInfo;
 using static VPet_Simulator.Windows.Interface.Buff;
-using static VPet_Simulator.Windows.Interface.Photo.UnlockCondition;
 
 namespace VPet_Simulator.Windows;
 
@@ -222,22 +221,6 @@ public partial class MainWindow : IMainWindow
 
     #endregion
 
-    public void CheckGalleryUnlock()
-    {
-        var ps = Photos.FindAll(x => !x.IsUnlock && !x.UnlockAble.SellBoth && x.UnlockAble.Check(GameSavesData));
-        if (ps.Count == 0) return;
-        StringBuilder sb = new StringBuilder();
-        foreach (Photo p in ps)
-        {
-            sb.Append(", ");
-            p.Unlock(this);
-            sb.Append(p.TranslateName);
-        }
-        ActivityLogs.Add(new ActivityLog("photo_unlock", sb.ToString().AsSpan(2).ToString()));
-        Dispatcher.Invoke(() =>
-        NoticeBox.Show(string.Concat(sb.ToString().AsSpan(2), "\n", "以上照片已解锁".Translate()), "新的照片已解锁".Translate()
-        , Panuon.WPF.UI.MessageBoxIcon.Info, true, 5000));
-    }
     /// <summary>
     /// 添加物品到物品栏 (自动合并)
     /// </summary>

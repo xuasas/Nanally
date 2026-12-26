@@ -10,6 +10,9 @@ internal sealed record CompanionOptions
     public int TimeoutSeconds { get; init; } = 60;
     public int HistoryTurns { get; init; } = 6;
     public int MaxOutputTokens { get; init; } = 1024;
+    public bool EnableStreaming { get; init; } = true;
+    public bool DisableThinking { get; init; } = true;
+    public bool PersistHistory { get; init; } = true;
 
     public Uri Endpoint()
     {

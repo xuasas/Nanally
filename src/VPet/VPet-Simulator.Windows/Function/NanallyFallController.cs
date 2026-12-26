@@ -87,7 +87,6 @@ internal sealed class NanallyFallController : IDisposable
         return true;
     }
 
-
     private void BeginFall()
     {
         phase = Phase.Falling;

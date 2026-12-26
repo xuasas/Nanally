@@ -1,4 +1,4 @@
-using LinePutScript;
+﻿using LinePutScript;
 using LinePutScript.Converter;
 using LinePutScript.Dictionary;
 using LinePutScript.Localization.WPF;
@@ -43,7 +43,7 @@ namespace VPet_Simulator.Core
             {
                 if (GraphsALL == null)
                     return;
-                long cleanTicks = DateTime.Now.Ticks - IdleCacheTimeout;
+                long cleanTicks = DateTime.UtcNow.Ticks - IdleCacheTimeout;
                 for (int i = 0; i < GraphsALL.Count; i++)
                 {
                     GraphsALL[i].CleanupIdleCache(cleanTicks);

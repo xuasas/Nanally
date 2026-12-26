@@ -1,19 +1,24 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
 namespace VPet_Simulator.Windows.Companion;
 
+internal sealed record SavedChatTurn(string Role, string Text);
+
 internal sealed class CompanionSettingsStore
 {
-    private readonly string settingsPath, keyPath;
+    private readonly string settingsPath, keyPath, historyPath;
     public string? LoadWarning { get; private set; }
     public CompanionSettingsStore(string dataDirectory, string profile)
     {
         settingsPath = Path.Combine(dataDirectory, $"Companion{profile}.json");
         keyPath = Path.Combine(dataDirectory, $"CompanionKey{profile}.bin");
+        historyPath = Path.Combine(dataDirectory, $"CompanionHistory{profile}.json");
     }
     public bool HasKey => File.Exists(keyPath);
     public CompanionOptions Load()
@@ -65,6 +70,46 @@ internal sealed class CompanionSettingsStore
         if (encrypted != null) AtomicWrite(keyPath, encrypted);
         AtomicWrite(settingsPath, Encoding.UTF8.GetBytes(JsonSerializer.Serialize(options, new JsonSerializerOptions { WriteIndented = true })));
         LoadWarning = null;
+    }
+    public List<SavedChatTurn> LoadHistory()
+    {
+        try
+        {
+            if (!File.Exists(historyPath)) return new();
+            string json = File.ReadAllText(historyPath);
+            var turns = JsonSerializer.Deserialize<List<SavedChatTurn>>(json);
+            if (turns == null) return new();
+            return turns.Where(t => t != null && t.Role is "user" or "assistant" && !string.IsNullOrEmpty(t.Text)).ToList();
+        }
+        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
+        {
+            return new();
+        }
+    }
+    public void SaveHistory(IEnumerable<ChatMessage> messages)
+    {
+        try
+        {
+            var payload = messages
+                .Where(m => m.role is "user" or "assistant")
+                .Select(m =>
+                {
+                    string text = m.Images.Count > 0 && string.IsNullOrWhiteSpace(m.Text)
+                        ? $"（附带{m.Images.Count}张图片）"
+                        : m.Text;
+                    return new SavedChatTurn(m.role, text);
+                })
+                .ToList();
+            AtomicWrite(historyPath, Encoding.UTF8.GetBytes(JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true })));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+    public void ClearHistory()
+    {
+        try { if (File.Exists(historyPath)) File.Delete(historyPath); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
     private static void AtomicWrite(string path, byte[] bytes)
     {

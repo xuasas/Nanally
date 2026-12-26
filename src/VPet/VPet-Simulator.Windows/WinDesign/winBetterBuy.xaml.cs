@@ -1,4 +1,4 @@
-using LinePutScript;
+﻿using LinePutScript;
 using LinePutScript.Localization.WPF;
 using Panuon.WPF;
 using Panuon.WPF.UI;
@@ -118,7 +118,7 @@ namespace VPet_Simulator.Windows
                 {
                     foods = foods.FindAll(x => x.TranslateName.Contains(searchtext));
                 }
-                foods.RemoveAll(x => !Photo.UnlockCondition.GetHolidayCheck(x.Holiday, 30, mw.GameSavesData));
+                foods.RemoveAll(x => !HolidayHelper.GetHolidayCheck(x.Holiday, 30, mw.GameSavesData));
                 IOrderedEnumerable<Food> ordered;
                 switch (sortrule)
                 {

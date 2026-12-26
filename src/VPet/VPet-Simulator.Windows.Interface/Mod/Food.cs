@@ -1,4 +1,4 @@
-using LinePutScript.Converter;
+﻿using LinePutScript.Converter;
 using LinePutScript.Localization.WPF;
 using Panuon.WPF;
 using System;
@@ -7,7 +7,6 @@ using System.Linq;
 using System.Windows.Media.Imaging;
 using VPet_Simulator.Core;
 using static LinePutScript.Converter.LPSConvert;
-using static VPet_Simulator.Windows.Interface.Photo.UnlockCondition;
 
 namespace VPet_Simulator.Windows.Interface
 {

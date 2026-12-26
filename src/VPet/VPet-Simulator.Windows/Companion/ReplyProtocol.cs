@@ -1,4 +1,5 @@
 using System;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -67,6 +68,69 @@ internal static class ReplyProtocol
         value = Regex.Replace(value, @"^\s*\[(?:emotion|情绪)\s*[:：][^\]]*\]\s*", "", RegexOptions.IgnoreCase,
             TimeSpan.FromMilliseconds(100));
         return Create(value, CompanionEmotion.normal);
+    }
+
+    public static string? TryExtractPartialText(string partial)
+    {
+        if (string.IsNullOrEmpty(partial)) return null;
+        string value = partial.TrimStart();
+        if (value.StartsWith("```", StringComparison.Ordinal))
+        {
+            int newline = value.IndexOf('\n');
+            if (newline < 0) return null;
+            value = value[(newline + 1)..].TrimStart();
+        }
+        if (value.Length == 0) return null;
+        value = Regex.Replace(value, @"^\s*\[(?:emotion|情绪)\s*[:：][^\]]*\]\s*", "", RegexOptions.IgnoreCase,
+            TimeSpan.FromMilliseconds(50));
+        if (value.Length == 0 || value[0] == '[') return null;
+        if (value[0] == '{')
+        {
+            var match = Regex.Match(value, "\"text\"\\s*:\\s*\"", RegexOptions.CultureInvariant,
+                TimeSpan.FromMilliseconds(50));
+            if (!match.Success) return null;
+            var sb = new StringBuilder();
+            int i = match.Index + match.Length;
+            while (i < value.Length)
+            {
+                char ch = value[i++];
+                if (ch == '"') break;
+                if (ch == '\\')
+                {
+                    if (i >= value.Length) break;
+                    char esc = value[i++];
+                    switch (esc)
+                    {
+                        case '"': sb.Append('"'); break;
+                        case '\\': sb.Append('\\'); break;
+                        case '/': sb.Append('/'); break;
+                        case 'b': sb.Append('\b'); break;
+                        case 'f': sb.Append('\f'); break;
+                        case 'n': sb.Append('\n'); break;
+                        case 'r': sb.Append('\r'); break;
+                        case 't': sb.Append('\t'); break;
+                        case 'u':
+                            if (i + 4 > value.Length) return sb.Length > 0 ? sb.ToString() : null;
+                            if (int.TryParse(value.AsSpan(i, 4), System.Globalization.NumberStyles.HexNumber,
+                                System.Globalization.CultureInfo.InvariantCulture, out int code))
+                                sb.Append((char)code);
+                            i += 4;
+                            break;
+                        default:
+                            sb.Append(esc);
+                            break;
+                    }
+                }
+                else
+                {
+                    sb.Append(ch);
+                }
+            }
+            return sb.Length > 0 ? sb.ToString() : null;
+        }
+        value = Regex.Replace(value, @"^\s*\[(?:emotion|情绪)\s*[:：][^\]]*\]\s*", "", RegexOptions.IgnoreCase,
+            TimeSpan.FromMilliseconds(50));
+        return value.Length > 0 ? value : null;
     }
 
     private static CompanionReply Create(string text, CompanionEmotion emotion)

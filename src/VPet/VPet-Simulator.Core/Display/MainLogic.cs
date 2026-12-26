@@ -51,11 +51,11 @@ namespace VPet_Simulator.Core
         /// <param name="sayInfo">SayInfoWithStream Class 用于提供stream基本信息 以及基本方法</param>
         public void SayRnd(SayInfoWithStream sayInfo)
         {
-            Task.Run(() =>
+            _ = Task.Run(async () =>
             {
                 while (!sayInfo.IsFinishGen && Function.ComCheck(sayInfo.CurrentText.ToString()) < 4 && sayInfo.CurrentText.Length < 80)
                 {
-                    Thread.Sleep(100);
+                    await Task.Delay(100).ConfigureAwait(false);
                 }
                 sayInfo.GraphName = SayRndFunction(sayInfo.CurrentText.ToString());
                 if (sayInfo.IsFinishGen)

@@ -1,8 +1,7 @@
-using LinePutScript.Localization.WPF;
+﻿using LinePutScript.Localization.WPF;
 using Panuon.WPF.UI;
 using System;
 using System.Collections.Generic;
-using System.Media;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -49,8 +48,6 @@ namespace VPet_Simulator.Core
         /// 是否开始运行
         /// </summary>
         public bool IsWorking { get; private set; } = false;
-        public SoundPlayer soundPlayer = new SoundPlayer();
-        public bool windowMediaPlayerAvailable = true;
 
         public void Load_0_BaseConsole()
         {
@@ -301,64 +298,6 @@ namespace VPet_Simulator.Core
 
                     }, true));
             }
-        }
-        /// <summary>
-        /// 播放语音 语音播放时不会停止播放说话表情
-        /// </summary>
-        /// <param name="VoicePath">语音位置</param>
-        public void PlayVoice(Uri VoicePath)//, TimeSpan timediff = TimeSpan.Zero) TODO
-        {
-            PlayingVoice = true;
-            if (windowMediaPlayerAvailable)
-            {
-                Dispatcher.Invoke(() =>
-                {
-                    VoicePlayer.Clock = new MediaTimeline(VoicePath).CreateClock();
-                    VoicePlayer.Clock.Completed += Clock_Completed;
-                    VoicePlayer.MediaFailed += MediaPlayer_MediaFailed;
-                    VoicePlayer.Play();
-                    //Task.Run(() =>
-                    //{
-                    //    Thread.Sleep(1000);
-                    //    Dispatcher.Invoke(() =>
-                    //    {
-                    //        if (VoicePlayer?.Clock?.NaturalDuration.HasTimeSpan == true)
-                    //            PlayEndTime += VoicePlayer.Clock.NaturalDuration.TimeSpan - TimeSpan.FromSeconds(0.8);
-                    //    });
-                    //});
-                });
-            }
-            else
-            {
-                soundPlayer.SoundLocation = VoicePath.LocalPath;
-                soundPlayer.LoadAsync();
-            }
-        }
-        /// <summary>
-        /// 声音音量
-        /// </summary>
-        public double PlayVoiceVolume
-        {
-            get => Dispatcher.Invoke(() => VoicePlayer.Volume);
-            set => Dispatcher.Invoke(() => VoicePlayer.Volume = value);
-        }
-        /// <summary>
-        /// 当前是否正在播放
-        /// </summary>
-        public bool PlayingVoice = false;
-        private void MediaPlayer_MediaFailed(object? sender, ExceptionRoutedEventArgs e)
-        {           
-            if (windowMediaPlayerAvailable)
-            {
-                windowMediaPlayerAvailable = false;
-                PlayingVoice = false;
-                MessageBoxX.Show("音频播放失败,已尝试自动切换到备用播放器. 如果问题持续,请检查是否已安装WindowsMediaPlayer".Translate(), "音频错误".Translate(), MessageBoxIcon.Warning);
-            }
-        }
-        private void Clock_Completed(object? sender, EventArgs e)
-        {
-            PlayingVoice = false;
-            VoicePlayer.Clock = null;
         }
         public bool MoveTimerSmartMove = false;
         private void SmartMoveTimer_Elapsed(object? sender, System.Timers.ElapsedEventArgs e)

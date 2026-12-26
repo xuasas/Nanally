@@ -14,6 +14,9 @@ internal sealed class CompanionSettingsPanel : UserControl
     private readonly TextBox endpoint = new(), model = new(), timeout = new(), turns = new(), persona = new();
     private readonly PasswordBox key = new();
     private readonly CheckBox clearKey = new() { Content = "删除已保存的密钥（重新填写新密钥可替换）" };
+    private readonly CheckBox enableStreaming = new() { Content = "启用流式输出（边生成边显示气泡和消息）", Margin = new Thickness(0, 6, 0, 2) };
+    private readonly CheckBox disableThinking = new() { Content = "关闭推理/思考模式（加快响应，适配 Qwen / GLM 等模型）", Margin = new Thickness(0, 2, 0, 2) };
+    private readonly CheckBox persistHistory = new() { Content = "重启后保留纯文本聊天记录（不保存图片）", Margin = new Thickness(0, 2, 0, 6) };
     public CompanionSettingsPanel(CompanionController controller)
     {
         this.controller = controller;
@@ -40,6 +43,9 @@ internal sealed class CompanionSettingsPanel : UserControl
         CompanionOptions options = controller.Options;
         endpoint.Text = options.BaseUrl; model.Text = options.Model;
         timeout.Text = options.TimeoutSeconds.ToString(); turns.Text = options.HistoryTurns.ToString();
+        enableStreaming.IsChecked = options.EnableStreaming;
+        disableThinking.IsChecked = options.DisableThinking;
+        persistHistory.IsChecked = options.PersistHistory;
         persona.Text = options.Persona; persona.AcceptsReturn = true; persona.TextWrapping = TextWrapping.Wrap;
         persona.Height = 135; persona.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         var panel = new StackPanel { Margin = new Thickness(0, 12, 12, 0) };
@@ -51,7 +57,10 @@ internal sealed class CompanionSettingsPanel : UserControl
         Field("服务地址（Base URL）", endpoint); Field("模型名称", model);
         Field(controller.Store.HasKey ? "API Key 已保存；留空保留。更换服务地址后须重新填写。" : "API Key（仅保存在当前 Windows 账户的加密文件中）", key);
         panel.Children.Add(clearKey);
-        Field("请求超时（1–180 秒）", timeout); Field("保留上下文（0–12 轮，仅在本次运行内存中保存）", turns);
+        Field("请求超时（1–180 秒）", timeout); Field("保留上下文（0–12 轮）", turns);
+        panel.Children.Add(enableStreaming);
+        panel.Children.Add(disableThinking);
+        panel.Children.Add(persistHistory);
         Field("娜娜莉人设", persona);
         var actions = new WrapPanel();
         actions.Children.Add(Button("保存设置", () => Save()));
@@ -68,7 +77,10 @@ internal sealed class CompanionSettingsPanel : UserControl
             var options = controller.Options with
             {
                 BaseUrl = endpoint.Text.Trim(), Model = model.Text.Trim(), Persona = persona.Text,
-                TimeoutSeconds = seconds, HistoryTurns = count
+                TimeoutSeconds = seconds, HistoryTurns = count,
+                EnableStreaming = enableStreaming.IsChecked == true,
+                DisableThinking = disableThinking.IsChecked == true,
+                PersistHistory = persistHistory.IsChecked == true
             };
             controller.SaveOptions(options, key.Password, clearKey.IsChecked == true);
             key.Clear(); clearKey.IsChecked = false;

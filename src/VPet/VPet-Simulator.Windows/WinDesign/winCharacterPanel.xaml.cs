@@ -172,9 +172,6 @@ namespace VPet_Simulator.Windows
                 EverAllNeedsEmpty = statistics[(gbol)"stat_0_all"];
                 EverIllWithoutMoney = statistics[(gbol)"stat_ill_nomoney"];
 
-                UnlockedPhotoCount = mw.Photos.Count(x => x.IsUnlock);
-                FavoritePhotoCount = mw.Photos.Count(x => x.IsUnlock && x.IsStar);
-
             }
 
             private static double SafeRatio(double numerator, double denominator)
@@ -257,9 +254,6 @@ namespace VPet_Simulator.Windows
             public bool EverHungryAndThirsty { get; }
             public bool EverAllNeedsEmpty { get; }
             public bool EverIllWithoutMoney { get; }
-
-            public int UnlockedPhotoCount { get; }
-            public int FavoritePhotoCount { get; }
         }
 
         MainWindow mw;
@@ -447,10 +441,12 @@ namespace VPet_Simulator.Windows
             btn_r_genRank.IsEnabled = false;
             pb_r_genRank.Value = 0;
             pb_r_genRank.Visibility = Visibility.Visible;
-            Task.Run(GenRank);
+            _ = Task.Run(GenRankAsync);
         }
-        private async void GenRank()
+        private async Task GenRankAsync()
         {
+            try
+            {
             mw.Set["v"][(gint)"rank"] = DateTime.Now.Year;
 
 
@@ -788,6 +784,16 @@ namespace VPet_Simulator.Windows
                 Width = 800;
                 Height = 800;
             });
+            }
+            catch (Exception exception)
+            {
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    btn_r_genRank.IsEnabled = true;
+                    pb_r_genRank.Visibility = Visibility.Collapsed;
+                    MessageBox.Show(exception.Message, "生成失败".Translate());
+                });
+            }
         }
         public static string px_tocm(long px)
         {

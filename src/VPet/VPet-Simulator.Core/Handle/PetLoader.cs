@@ -1,4 +1,4 @@
-using LinePutScript;
+﻿using LinePutScript;
 using LinePutScript.Localization.WPF;
 using System;
 using System.Collections.Generic;
@@ -63,7 +63,6 @@ namespace VPet_Simulator.Core
         public static Dictionary<string, LoadGraphDelegate> IGraphConvert = new Dictionary<string, LoadGraphDelegate>()
         {
             { "pnganimation", PNGAnimation.LoadGraph},
-            { "apnganimation", APNGAnimation.LoadGraph },
             { "picture", Picture.LoadGraph },
             { "foodanimation", FoodAnimation.LoadGraph },
         };

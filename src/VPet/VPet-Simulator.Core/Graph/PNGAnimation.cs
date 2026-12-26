@@ -1,6 +1,7 @@
-using LinePutScript;
+﻿using LinePutScript;
 using SkiaSharp;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
@@ -52,12 +53,10 @@ namespace VPet_Simulator.Core
         private Int32Rect[]? FrameRects;
         private readonly object SpriteSheetLock = new object();
         private readonly object FrameCacheLock = new object();
-        private readonly Dictionary<int, BitmapSource> FrameCache = new Dictionary<int, BitmapSource>();
+        private BitmapSource?[]? FrameCache;
         private int FrameWidth;
         private int FrameHeight;
         public long LastUseTimeTicks = DateTime.UtcNow.Ticks;
-
-        private const int FrameCacheAheadCount = 2;
 
         public bool IsFail { get; set; } = false;
 
@@ -69,7 +68,8 @@ namespace VPet_Simulator.Core
         /// <param name="path">文件夹位置</param>
         /// <param name="paths">文件内容列表</param>
         /// <param name="isLoop">是否循环</param>
-        public PNGAnimation(GraphCore graphCore, string path, FileInfo[] paths, GraphInfo graphinfo, bool isLoop = false)
+        /// <param name="frameDurations">可选的显式帧时长列表（毫秒）</param>
+        public PNGAnimation(GraphCore graphCore, string path, FileInfo[] paths, GraphInfo graphinfo, bool isLoop = false, int[]? frameDurations = null)
         {
             Animations = new List<Animation>();
             IsLoop = isLoop;
@@ -85,11 +85,39 @@ namespace VPet_Simulator.Core
                     GraphCore.CommUIElements["Image3.PNGAnimation"] = new System.Windows.Controls.Image() { Height = 500 }; // 多整个, 防止动画闪烁
                 });
             }
-            Task.Run(() => startup(path, paths));
+            Task.Run(() => startup(path, paths, frameDurations));
         }
 
         public static void LoadGraph(GraphCore graph, FileSystemInfo path, ILine info)
         {
+            string? framesSpec = info.GetString("frames");
+            if (!string.IsNullOrWhiteSpace(framesSpec))
+            {
+                string baseDir = path is DirectoryInfo dir
+                    ? dir.FullName
+                    : System.IO.Path.GetDirectoryName(path.FullName)!;
+                var entries = framesSpec.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                var frameFiles = new FileInfo[entries.Length];
+                var durations = new int[entries.Length];
+                for (int i = 0; i < entries.Length; i++)
+                {
+                    int sep = entries[i].LastIndexOf('@');
+                    if (sep <= 0 || sep >= entries[i].Length - 1)
+                        throw new InvalidDataException($"Invalid frames entry '{entries[i]}' in {path.FullName}");
+                    string rel = entries[i].Substring(0, sep);
+                    int ms = int.Parse(entries[i].Substring(sep + 1));
+                    if (ms <= 0)
+                        throw new InvalidDataException($"Invalid frame duration in '{entries[i]}' in {path.FullName}");
+                    frameFiles[i] = new FileInfo(System.IO.Path.Combine(baseDir, rel));
+                    durations[i] = ms;
+                }
+                if (frameFiles.Length == 0)
+                    return;
+                bool loopFrames = info[(gbol)"loop"];
+                var frameAnim = new PNGAnimation(graph, baseDir, frameFiles, new GraphInfo(path, info), loopFrames, durations);
+                graph.AddGraph(frameAnim);
+                return;
+            }
             if (!(path is DirectoryInfo p))
             {
                 Picture.LoadGraph(graph, path, info);
@@ -116,7 +144,24 @@ namespace VPet_Simulator.Core
         /// </summary>
         public static int MaxLoadMemory = 2000;
 
-        private async Task startup(string path, FileInfo[] paths)
+        private (int width, int height) ComputeFrameSize(int srcWidth, int srcHeight, int frameCount)
+        {
+            int w = srcWidth;
+            int h = srcHeight;
+            if (w > GraphCore.Resolution)
+            {
+                w = GraphCore.Resolution;
+                h = (int)(h * (GraphCore.Resolution / (double)srcWidth));
+            }
+            if (frameCount * w >= 60000)
+            {//修复大长动画导致过长分辨率导致可能的报错
+                w = 60000 / frameCount;
+                h = (int)(srcHeight * (w / (double)srcWidth));
+            }
+            return (w, h);
+        }
+
+        private async Task startup(string path, FileInfo[] paths, int[]? frameDurations)
         {
             while (Function.MemoryUsage() > MaxLoadMemory)
             {
@@ -124,9 +169,7 @@ namespace VPet_Simulator.Core
             }
             try
             {
-                //新方法:加载大图片
-                //生成大文件加载非常慢,先看看有没有缓存能用
-                Path = System.IO.Path.Combine(GraphCore.CachePath, AnimationCacheIdentity.Name(GraphCore.Resolution, paths));
+                Path = System.IO.Path.Combine(GraphCore.CachePath, AnimationCacheIdentity.Name(GraphCore.Resolution, paths, frameDurations));
                 var sem = GraphCore.SpriteSheetBuildLocks.GetOrAdd(Path, _ => new SemaphoreSlim(1, 1));
                 await sem.WaitAsync();
                 try
@@ -138,70 +181,56 @@ namespace VPet_Simulator.Core
                     }
                     if (!File.Exists(Path))
                     {
-                        int w = 0;
-                        int h = 0;
-                        // Load the first image
-                        using (var firstImage = SKBitmap.Decode(paths[0].FullName))
+                        var decoded = new ConcurrentDictionary<string, SKBitmap>(StringComparer.OrdinalIgnoreCase);
+                        try
                         {
-                            w = firstImage.Width;
-                            h = firstImage.Height;
+                            string firstFull = paths[0].FullName;
+                            SKBitmap firstImage = SKBitmap.Decode(firstFull)
+                                ?? throw new InvalidDataException($"Failed to decode PNG frame: {firstFull}");
+                            decoded[firstFull] = firstImage;
+                            (FrameWidth, FrameHeight) = ComputeFrameSize(firstImage.Width, firstImage.Height, paths.Length);
+                            int w = FrameWidth;
+                            int h = FrameHeight;
 
-                            // Adjust width and height based on resolution
-                            if (w > GraphCore.Resolution)
+                            var remainingDistinct = paths
+                                .Select(f => f.FullName)
+                                .Where(f => !string.Equals(f, firstFull, StringComparison.OrdinalIgnoreCase))
+                                .Distinct(StringComparer.OrdinalIgnoreCase)
+                                .ToArray();
+                            if (remainingDistinct.Length > 0)
                             {
-                                w = GraphCore.Resolution;
-                                h = (int)(h * (GraphCore.Resolution / (double)firstImage.Width));
+                                Parallel.ForEach(remainingDistinct, fullPath =>
+                                {
+                                    var img = SKBitmap.Decode(fullPath)
+                                        ?? throw new InvalidDataException($"Failed to decode PNG frame: {fullPath}");
+                                    decoded[fullPath] = img;
+                                });
                             }
 
-                            if (paths.Length * w >= 60000)
-                            {//修复大长动画导致过长分辨率导致可能的报错
-                                w = 60000 / paths.Length;
-                                h = (int)(firstImage.Height * (w / (double)firstImage.Width));
+                            using (var combinedBitmap = new SKBitmap(w * paths.Length, h))
+                            using (var canvas = new SKCanvas(combinedBitmap))
+                            {
+                                for (int i = 0; i < paths.Length; i++)
+                                {
+                                    canvas.DrawBitmap(decoded[paths[i].FullName], new SKRect(w * i, 0, w * (i + 1), h));
+                                }
+                                using (var image = SKImage.FromBitmap(combinedBitmap))
+                                using (var data = image.Encode(SKEncodedImageFormat.Png, 100))
+                                {
+                                    string temporary = Path + ".tmp";
+                                    try
+                                    {
+                                        using (var stream = File.Create(temporary)) data.SaveTo(stream);
+                                        File.Move(temporary, Path, true);
+                                    }
+                                    finally { if (File.Exists(temporary)) File.Delete(temporary); }
+                                }
                             }
                         }
-
-                        FrameWidth = w;
-                        FrameHeight = h;
-
-                        // Create a new bitmap to draw on
-                        using (var combinedBitmap = new SKBitmap(w * paths.Length, h))
-                        using (var canvas = new SKCanvas(combinedBitmap))
+                        finally
                         {
-                            // Draw the first image
-                            using (var firstImage = SKBitmap.Decode(paths[0].FullName))
-                            {
-                                canvas.DrawBitmap(firstImage, new SKRect(0, 0, w, h));
-                            }
-
-                            // Create an array to hold bitmaps for the remaining images
-                            SKBitmap[] bitmaps = new SKBitmap[paths.Length - 1];
-
-                            // Load and draw remaining images in parallel
-                            Parallel.For(1, paths.Length, i =>
-                            {
-                                var img = SKBitmap.Decode(paths[i].FullName);
-                                bitmaps[i - 1] = img; // Store the bitmap in the array
-                            });
-
-                            // Now draw the bitmaps onto the combined canvas
-                            for (int i = 0; i < bitmaps.Length; i++)
-                            {
-                                canvas.DrawBitmap(bitmaps[i], new SKRect(w * (i + 1), 0, w * (i + 2), h));
-                                bitmaps[i]?.Dispose();
-                            }
-
-                            // Save the combined image to the cache path
-                            using (var image = SKImage.FromBitmap(combinedBitmap))
-                            using (var data = image.Encode(SKEncodedImageFormat.Png, 100))
-                            {
-                                string temporary = Path + ".tmp";
-                                try
-                                {
-                                    using (var stream = File.Create(temporary)) data.SaveTo(stream);
-                                    File.Move(temporary, Path, true);
-                                }
-                                finally { if (File.Exists(temporary)) File.Delete(temporary); }
-                            }
+                            foreach (var bitmap in decoded.Values)
+                                bitmap?.Dispose();
                         }
                     }
                 }
@@ -211,20 +240,15 @@ namespace VPet_Simulator.Core
                 }
                 if (FrameWidth == 0 || FrameHeight == 0)
                 {
-                    using (var firstImage = SKBitmap.Decode(paths[0].FullName))
+                    using var codec = SKCodec.Create(paths[0].FullName);
+                    if (codec != null)
                     {
-                        FrameWidth = firstImage.Width;
-                        FrameHeight = firstImage.Height;
-                        if (FrameWidth > GraphCore.Resolution)
-                        {
-                            FrameWidth = GraphCore.Resolution;
-                            FrameHeight = (int)(FrameHeight * (GraphCore.Resolution / (double)firstImage.Width));
-                        }
-                        if (paths.Length * FrameWidth >= 60000)
-                        {
-                            FrameWidth = 60000 / paths.Length;
-                            FrameHeight = (int)(firstImage.Height * (FrameWidth / (double)firstImage.Width));
-                        }
+                        (FrameWidth, FrameHeight) = ComputeFrameSize(codec.Info.Width, codec.Info.Height, paths.Length);
+                    }
+                    else
+                    {
+                        using var firstImage = SKBitmap.Decode(paths[0].FullName);
+                        (FrameWidth, FrameHeight) = ComputeFrameSize(firstImage.Width, firstImage.Height, paths.Length);
                     }
                 }
 
@@ -233,11 +257,18 @@ namespace VPet_Simulator.Core
                 for (int i = 0; i < paths.Length; i++)
                 {
                     FrameRects[i] = new Int32Rect(FrameWidth * i, 0, FrameWidth, FrameHeight);
-                    var noExtFileName = System.IO.Path.GetFileNameWithoutExtension(paths[i].Name);
-                    int time = int.Parse(noExtFileName.Substring(noExtFileName.LastIndexOf('_') + 1));
+                    int time;
+                    if (frameDurations != null)
+                    {
+                        time = frameDurations[i];
+                    }
+                    else
+                    {
+                        var noExtFileName = System.IO.Path.GetFileNameWithoutExtension(paths[i].Name);
+                        time = int.Parse(noExtFileName.Substring(noExtFileName.LastIndexOf('_') + 1));
+                    }
                     Animations.Add(new Animation(this, time, i));
                 }
-                //stream = new MemoryStream(File.ReadAllBytes(cp));
                 IsReady = true;
             }
             catch (Exception e)
@@ -280,51 +311,60 @@ namespace VPet_Simulator.Core
             /// <param name="Control">动画控制</param>
             /// <param name="This">显示的图层</param>
             public void Run(FrameworkElement This, TaskControl Control)
+                => parent.RunLoopAsync(This, Control, FrameIndex).GetAwaiter().GetResult();
+        }
+        private async Task RunLoopAsync(FrameworkElement target, TaskControl control, int startIndex = 0)
+        {
+            int index = startIndex;
+            while (true)
             {
-                var frameSource = parent.GetFrameSource(FrameIndex);
-                //先显示该图层
-                This.Dispatcher.Invoke(() =>
+                if (index < 0 || index >= Animations.Count)
                 {
-                    if (This is System.Windows.Controls.Image image)
+                    control.Type = TaskControl.ControlType.Status_Stoped;
+                    control.EndAction?.Invoke();
+                    return;
+                }
+                nowid = index;
+                var anim = Animations[index];
+                var frameSource = GetFrameSource(anim.FrameIndex);
+                await target.Dispatcher.InvokeAsync(() =>
+                {
+                    if (target is System.Windows.Controls.Image image)
                     {
                         image.Source = frameSource;
                     }
-                    This.Margin = new Thickness(0, 0, 0, 0);
+                    target.Margin = new Thickness(0, 0, 0, 0);
                 });
-                //然后等待帧时间毫秒
-                Thread.Sleep(Time);
-                //判断是否要下一步
-                switch (Control.Type)
+                await Task.Delay(anim.Time).ConfigureAwait(false);
+                switch (control.Type)
                 {
                     case TaskControl.ControlType.Stop:
-                        Control.EndAction?.Invoke();
+                        control.EndAction?.Invoke();
                         return;
                     case TaskControl.ControlType.Status_Stoped:
                         return;
                     case TaskControl.ControlType.Status_Quo:
                     case TaskControl.ControlType.Continue:
-                        if (++parent.nowid >= parent.Animations.Count)
-                            if (parent.IsLoop)
+                        index++;
+                        if (index >= Animations.Count)
+                        {
+                            if (IsLoop)
                             {
-                                parent.nowid = 0;
-                                //让循环动画重新开始立线程,不stackoverflow
-                                Task.Run(() => parent.Animations[0].Run(This, Control));
-                                return;
+                                index = 0;
                             }
-                            else if (Control.Type == TaskControl.ControlType.Continue)
+                            else if (control.Type == TaskControl.ControlType.Continue)
                             {
-                                Control.Type = TaskControl.ControlType.Status_Quo;
-                                parent.nowid = 0;
+                                control.Type = TaskControl.ControlType.Status_Quo;
+                                index = 0;
                             }
                             else
                             {
-                                Control.Type = TaskControl.ControlType.Status_Stoped;
-                                Control.EndAction?.Invoke(); //运行结束动画时事件                                
+                                control.Type = TaskControl.ControlType.Status_Stoped;
+                                control.EndAction?.Invoke();
                                 return;
                             }
-                        //要下一步
-                        parent.Animations[parent.nowid].Run(This, Control);
-                        return;
+                        }
+                        break;
                 }
             }
         }
@@ -351,7 +391,8 @@ namespace VPet_Simulator.Core
             {
                 if (parant.Tag == this)
                 {
-                    Task.Run(() => Animations[0].Run((System.Windows.Controls.Image)parant.Child, NEWControl));
+                    var existing = (System.Windows.Controls.Image)parant.Child;
+                    _ = Task.Run(() => RunLoopAsync(existing, NEWControl));
                     return;
                 }
                 System.Windows.Controls.Image img;
@@ -385,7 +426,7 @@ namespace VPet_Simulator.Core
                 parant.Tag = this;
                 img.Source = GetFrameSource(0);
                 img.Width = 500;
-                Task.Run(() => Animations[0].Run((System.Windows.Controls.Image)parant.Child, NEWControl));
+                _ = Task.Run(() => RunLoopAsync(img, NEWControl));
             });
         }
         /// <summary>
@@ -408,17 +449,18 @@ namespace VPet_Simulator.Core
                 Control.Type = TaskControl.ControlType.Stop;
             }
             nowid = 0;
-            Control = new TaskControl(EndAction);
+            var control = new TaskControl(EndAction);
+            Control = control;
             return img.Dispatcher.Invoke(() =>
             {
                 if (img.Tag == this)
                 {
-                    return new Task(() => Animations[0].Run(img, Control));
+                    return new Task(() => _ = RunLoopAsync(img, control));
                 }
                 img.Tag = this;
                 img.Source = GetFrameSource(0);
                 img.Width = 500;
-                return new Task(() => Animations[0].Run(img, Control));
+                return new Task(() => _ = RunLoopAsync(img, control));
             });
         }
 
@@ -430,50 +472,16 @@ namespace VPet_Simulator.Core
                 return null;
             lock (FrameCacheLock)
             {
-                if (FrameCache.TryGetValue(frameIndex, out var cacheFrame))
-                {
-                    return cacheFrame;
-                }
-
+                if (FrameCache == null || FrameCache.Length != FrameRects.Length)
+                    FrameCache = new BitmapSource?[FrameRects.Length];
+                var cached = FrameCache[frameIndex];
+                if (cached != null)
+                    return cached;
                 var frame = new CroppedBitmap(SpriteSheetSource, FrameRects[frameIndex]);
                 frame.Freeze();
                 FrameCache[frameIndex] = frame;
-
-                var keepKeys = GetForwardKeepKeys(frameIndex);
-                var removeKeys = new List<int>();
-                foreach (var key in FrameCache.Keys)
-                {
-                    if (!keepKeys.Contains(key))
-                    {
-                        removeKeys.Add(key);
-                    }
-                }
-                foreach (var key in removeKeys)
-                {
-                    FrameCache.Remove(key);
-                }
-
                 return frame;
             }
-        }
-
-        private HashSet<int> GetForwardKeepKeys(int frameIndex)
-        {
-            var keep = new HashSet<int> { frameIndex };
-            int cursor = frameIndex;
-            if (FrameRects != null)
-                for (int i = 0; i < FrameCacheAheadCount; i++)
-                {
-                    cursor++;
-                    if (cursor >= FrameRects.Length)
-                    {
-                        if (!IsLoop)
-                            break;
-                        cursor = 0;
-                    }
-                    keep.Add(cursor);
-                }
-            return keep;
         }
 
         private void EnsureSpriteSheetLoaded()
@@ -516,7 +524,7 @@ namespace VPet_Simulator.Core
             }
             lock (FrameCacheLock)
             {
-                FrameCache.Clear();
+                FrameCache = null;
             }
         }
 
@@ -530,7 +538,7 @@ namespace VPet_Simulator.Core
             }
             lock (FrameCacheLock)
             {
-                FrameCache.Clear();
+                FrameCache = null;
             }
             //GraphCore = null;
         }

@@ -41,7 +41,7 @@ internal sealed class ChatImage
         {
             double scale = (double)PreviewMaximumDimension / Math.Max(Width, Height);
             var thumbnail = new TransformedBitmap(preview, new ScaleTransform(scale, scale)); thumbnail.Freeze();
-            Preview = PixelOnly(thumbnail);
+            Preview = PixelOnly(thumbnail).Preview;
         }
         else Preview = preview;
     }
@@ -83,7 +83,7 @@ internal sealed class ChatImage
             snapshot = bitmap.CloneCurrentValue();
             snapshot.Freeze();
         }
-        return WithCodecAsync(() => EncodeNormalized(snapshot, name, true, cancellationToken), cancellationToken);
+        return WithCodecAsync(() => EncodeNormalized(snapshot, name, true, cancellationToken, preferJpegIfOpaque: true), cancellationToken);
     }
 
     private static async Task<ChatImage> WithCodecAsync(Func<ChatImage> convert, CancellationToken cancellation)
@@ -165,7 +165,7 @@ internal sealed class ChatImage
         var result = new TransformedBitmap(source, transform); result.Freeze(); return result;
     }
 
-    private static ChatImage EncodeNormalized(BitmapSource source, string name, bool png, CancellationToken cancellation)
+    private static ChatImage EncodeNormalized(BitmapSource source, string name, bool png, CancellationToken cancellation, bool preferJpegIfOpaque = false)
     {
         ValidateDimensions(source.PixelWidth, source.PixelHeight);
         cancellation.ThrowIfCancellationRequested();
@@ -175,32 +175,39 @@ internal sealed class ChatImage
             source = new TransformedBitmap(source, new ScaleTransform(scale, scale)); source.Freeze();
         }
         // A fresh pixel-only bitmap strips source metadata, paths and non-square source DPI.
-        BitmapSource preview = PixelOnly(source);
+        var (preview, hasAlpha) = PixelOnly(source);
+        bool encodeAsPng = png && !(preferJpegIfOpaque && !hasAlpha);
         while (true)
         {
             cancellation.ThrowIfCancellationRequested();
-            BitmapEncoder encoder = png ? new PngBitmapEncoder() : new JpegBitmapEncoder { QualityLevel = 90 };
+            BitmapEncoder encoder = encodeAsPng ? new PngBitmapEncoder() : new JpegBitmapEncoder { QualityLevel = preferJpegIfOpaque ? 88 : 90 };
             encoder.Frames.Add(BitmapFrame.Create(preview));
             using var encoded = new MemoryStream(); encoder.Save(encoded);
             cancellation.ThrowIfCancellationRequested();
             if (encoded.Length <= MaxFileBytes)
-                return new ChatImage(name, png ? "image/png" : "image/jpeg", encoded.ToArray(), preview);
+                return new ChatImage(name, encodeAsPng ? "image/png" : "image/jpeg", encoded.ToArray(), preview);
             // Particularly noisy clipboard PNGs can exceed the byte limit despite the dimension limit.
             if (Math.Max(preview.PixelWidth, preview.PixelHeight) <= 256)
                 throw new ArgumentException("图片处理后仍超过10MiB，请先压缩后重试。");
             var smaller = new TransformedBitmap(preview, new ScaleTransform(0.8, 0.8)); smaller.Freeze();
-            preview = PixelOnly(smaller);
+            (preview, _) = PixelOnly(smaller);
         }
     }
 
-    private static BitmapSource PixelOnly(BitmapSource source)
+    private static (BitmapSource Preview, bool HasAlpha) PixelOnly(BitmapSource source)
     {
         var converted = new FormatConvertedBitmap(source, PixelFormats.Bgra32, null, 0);
         int stride = checked(converted.PixelWidth * 4);
         byte[] pixels = new byte[checked(stride * converted.PixelHeight)];
         converted.CopyPixels(pixels, stride, 0);
+        bool hasAlpha = false;
+        for (int i = 3; i < pixels.Length; i += 4)
+        {
+            if (pixels[i] < 255) { hasAlpha = true; break; }
+        }
         var result = BitmapSource.Create(converted.PixelWidth, converted.PixelHeight, 96, 96, PixelFormats.Bgra32, null, pixels, stride);
-        result.Freeze(); return result;
+        result.Freeze();
+        return (result, hasAlpha);
     }
 
     private static bool ContainsAnimation(byte[] bytes, CancellationToken cancellation)

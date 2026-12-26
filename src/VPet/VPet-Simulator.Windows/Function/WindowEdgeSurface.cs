@@ -18,6 +18,7 @@ internal sealed class WindowEdgeSurface
     private readonly MainWindow host;
     private readonly WindowEdgeCandidate target;
     private readonly List<Rect> occluders = new();
+    private readonly StringBuilder classNameBuffer = new(128);
     private long nextOcclusionScan;
     public nint Handle => target.Handle;
     public string Title => target.Title;
@@ -29,24 +30,29 @@ internal sealed class WindowEdgeSurface
     public static IReadOnlyList<WindowEdgeCandidate> Enumerate()
     {
         var result = new List<WindowEdgeCandidate>();
+        var titleBuffer = new StringBuilder(512);
+        var classBuffer = new StringBuilder(128);
         Native.EnumWindows((handle, _) =>
         {
-            if (TryCandidate(handle, out var item)) result.Add(item!);
+            if (TryCandidate(handle, out var item, titleBuffer, classBuffer)) result.Add(item!);
             return true;
         }, 0);
         return result;
     }
 
-    public static bool TryCandidate(nint handle, out WindowEdgeCandidate? result)
+    public static bool TryCandidate(nint handle, out WindowEdgeCandidate? result,
+        StringBuilder? titleBuffer = null, StringBuilder? classBuffer = null)
     {
         result = null;
         uint thread = Native.GetWindowThreadProcessId(handle, out uint process);
         if (process == Environment.ProcessId || thread == 0 || !Usable(handle) || Native.IsZoomed(handle) ||
             Native.GetWindow(handle, 4) != 0 || ((long)Native.GetWindowLongPtr(handle, -20) & 0x80) != 0) return false;
-        var title = new StringBuilder(512);
+        var title = titleBuffer ?? new StringBuilder(512);
+        title.Clear();
         Native.GetWindowText(handle, title, title.Capacity);
-        if (string.IsNullOrWhiteSpace(title.ToString()) || ShellWindow(handle)) return false;
-        result = new(handle, process, thread, title.ToString());
+        string titleText = title.ToString();
+        if (string.IsNullOrWhiteSpace(titleText) || ShellWindow(handle, classBuffer)) return false;
+        result = new(handle, process, thread, titleText);
         return true;
     }
 
@@ -61,9 +67,10 @@ internal sealed class WindowEdgeSurface
         var source = PresentationSource.FromVisual(host);
         if (source?.CompositionTarget == null) { reason = "桌宠显示尚未就绪"; return false; }
         var fromPixels = source.CompositionTarget.TransformFromDevice;
-        Bounds = Rect.Transform(pixels, fromPixels);
+        uint hostDpi = source is HwndSource hwndSource ? Native.GetDpiForWindow(hwndSource.Handle) : 0;
+        Bounds = ToLogicalRect(Handle, pixels, fromPixels, hostDpi);
         var work = System.Windows.Forms.Screen.FromHandle(Handle).WorkingArea;
-        WorkArea = Rect.Transform(new Rect(work.X, work.Y, work.Width, work.Height), fromPixels);
+        WorkArea = ToLogicalRect(Handle, new Rect(work.X, work.Y, work.Width, work.Height), fromPixels, hostDpi);
         if (Bounds.Width <= 250 * host.Set.ZoomLevel || Bounds.Height <= 250 * host.Set.ZoomLevel)
         { reason = "目标窗口太小，请放大窗口或缩小桌宠"; return false; }
         // A short cached z-order scan keeps enumeration off the per-render hot path.
@@ -75,12 +82,22 @@ internal sealed class WindowEdgeSurface
             {
                 if (handle == Handle) return false;
                 Native.GetWindowThreadProcessId(handle, out uint owner);
-                if (owner != Environment.ProcessId && Usable(handle) && !ShellWindow(handle) && TryFrame(handle, out var frame))
-                    occluders.Add(Rect.Transform(frame, fromPixels));
+                if (owner != Environment.ProcessId && Usable(handle) && !ShellWindow(handle, classNameBuffer) && TryFrame(handle, out var frame))
+                    occluders.Add(ToLogicalRect(handle, frame, fromPixels, hostDpi));
                 return true;
             }, 0);
         }
         return true;
+    }
+
+    private static Rect ToLogicalRect(nint windowHandle, Rect physicalRect, System.Windows.Media.Matrix hostFromPixels, uint hostDpi)
+    {
+        uint targetDpi = Native.GetDpiForWindow(windowHandle);
+        if (targetDpi == 0 || hostDpi == 0 || targetDpi == hostDpi)
+            return Rect.Transform(physicalRect, hostFromPixels);
+        double scale = 96.0 / targetDpi;
+        Point origin = hostFromPixels.Transform(physicalRect.TopLeft);
+        return new Rect(origin.X, origin.Y, physicalRect.Width * scale, physicalRect.Height * scale);
     }
 
     public bool CanOccupy(Point origin, double size)
@@ -96,9 +113,11 @@ internal sealed class WindowEdgeSurface
     private static bool Usable(nint handle) => Native.IsWindow(handle) && Native.IsWindowVisible(handle) &&
         !Native.IsIconic(handle) && (Native.DwmGetWindowAttribute(handle, 14, out int cloaked, 4) != 0 || cloaked == 0);
 
-    private static bool ShellWindow(nint handle)
+    private static bool ShellWindow(nint handle, StringBuilder? buffer = null)
     {
-        var name = new StringBuilder(128); Native.GetClassName(handle, name, name.Capacity);
+        var name = buffer ?? new StringBuilder(128);
+        name.Clear();
+        Native.GetClassName(handle, name, name.Capacity);
         return name.ToString() is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd";
     }
 
@@ -126,6 +145,7 @@ internal sealed class WindowEdgeSurface
         [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] internal static extern nint GetWindowLongPtr(nint handle, int index);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] internal static extern int GetWindowText(nint handle, StringBuilder text, int count);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] internal static extern int GetClassName(nint handle, StringBuilder text, int count);
+        [DllImport("user32.dll")] internal static extern uint GetDpiForWindow(nint handle);
         [DllImport("dwmapi.dll")] internal static extern int DwmGetWindowAttribute(nint handle, int attribute, out RECT value, int size);
         [DllImport("dwmapi.dll")] internal static extern int DwmGetWindowAttribute(nint handle, int attribute, out int value, int size);
     }

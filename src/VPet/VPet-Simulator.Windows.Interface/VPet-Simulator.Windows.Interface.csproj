@@ -1,13 +1,12 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-		<TargetFramework>net8.0-windows</TargetFramework>	
+		<TargetFramework>net10.0-windows7.0</TargetFramework>	
     <OutputType>Library</OutputType>
     <RootNamespace>VPet_Simulator.Windows.Interface</RootNamespace>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <UseWPF>true</UseWPF>
     <ImportWindowsDesktopTargets>true</ImportWindowsDesktopTargets>
-	  <GenerateDocumentationFile>true</GenerateDocumentationFile>
-	  <LangVersion>preview</LangVersion>
+	  <LangVersion>latest</LangVersion>
 	  <Nullable>enable</Nullable>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">

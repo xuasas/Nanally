@@ -34,6 +34,8 @@ internal sealed class CompanionWindow : Window
     private long? sendingDraftRevision;
     private bool closed;
     private Button sendButton = null!, addImageButton = null!, cancelImportButton = null!;
+    private Border? streamingCard;
+    private TextBox? streamingTextBox;
     private ImagePreviewWindow? imageViewer;
     private const long DisplayPixelLimit = CompanionController.MaxHistoryImagePixels;
 
@@ -61,9 +63,14 @@ internal sealed class CompanionWindow : Window
         heading.Children.Add(viewNotice);
         DockPanel.SetDock(heading, Dock.Top); root.Children.Add(heading);
         root.Children.Add(BuildChat());
-        Append(new CompanionChatMessage("娜娜莉", "我在这里，慢慢说就好。也可以把想聊的图片发给我。", Array.Empty<ChatImage>()));
+        var restored = controller.RestoredMessages;
+        if (restored.Count == 0)
+            Append(new CompanionChatMessage("娜娜莉", "我在这里，慢慢说就好。也可以把想聊的图片发给我。", Array.Empty<ChatImage>()));
+        else
+            foreach (var item in restored) Append(item);
         controller.Changed += Refresh;
         controller.RichMessage += Append;
+        controller.StreamingText += OnStreamingText;
         controller.HistoryCleared += HistoryCleared;
         AddHandler(DragDrop.PreviewDragOverEvent, new DragEventHandler(OnPreviewDragOver), true);
         AddHandler(DragDrop.PreviewDropEvent, new DragEventHandler(OnPreviewDrop), true);
@@ -324,9 +331,48 @@ internal sealed class CompanionWindow : Window
         return button;
     }
 
+    private void OnStreamingText(string partial)
+    {
+        if (closed) return;
+        if (string.IsNullOrEmpty(partial))
+        {
+            ClearStreamingCard();
+            return;
+        }
+        if (streamingCard == null || streamingTextBox == null)
+        {
+            var panel = new StackPanel();
+            panel.Children.Add(new TextBlock { Text = "娜娜莉", FontSize = 12, FontWeight = FontWeights.SemiBold,
+                Foreground = (Brush)FindResource("NanallyAccent"), Margin = new Thickness(0, 0, 0, 6) });
+            streamingTextBox = new TextBox { Text = partial, IsReadOnly = true, TextWrapping = TextWrapping.Wrap,
+                BorderThickness = new Thickness(0), Background = Brushes.Transparent, Padding = new Thickness(0), FontSize = 15 };
+            panel.Children.Add(streamingTextBox);
+            streamingCard = new Border { Child = panel, Padding = new Thickness(16), Margin = new Thickness(0, 0, 12, 14),
+                CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(1), BorderBrush = (Brush)FindResource("NanallyLine"),
+                Background = Brushes.White };
+            messages.Children.Add(streamingCard);
+        }
+        else
+        {
+            streamingTextBox.Text = partial;
+        }
+        conversation.ScrollToEnd();
+    }
+
+    private void ClearStreamingCard()
+    {
+        if (streamingCard != null)
+        {
+            messages.Children.Remove(streamingCard);
+            streamingCard = null;
+            streamingTextBox = null;
+        }
+    }
+
     private void Append(CompanionChatMessage message)
     {
         if (closed) return;
+        ClearStreamingCard();
         long bytes = message.Images.Sum(image => (long)image.ByteLength);
         long pixels = message.Images.Sum(image => (long)image.Width * image.Height);
         bool releasedPictures = false;
@@ -366,6 +412,7 @@ internal sealed class CompanionWindow : Window
         if (closed) return;
         sendGeneration++; sendingDraftRevision = null;
         CancelImport(); imageViewer?.Close();
+        ClearStreamingCard();
         pendingImages.Clear(); attachmentPreviews.Children.Clear(); attachmentArea.Visibility = Visibility.Collapsed;
         messages.Children.Clear(); displayedPictures.Clear(); DisplayedImageBytes = 0; DisplayedImagePixels = 0;
         viewNotice.Text = ""; draftRevision++; Refresh();
@@ -374,8 +421,9 @@ internal sealed class CompanionWindow : Window
     private void OnClosed(object? sender, EventArgs e)
     {
         closed = true; sendGeneration++; CancelImport(); lifetime.Cancel(); imageViewer?.Close();
+        ClearStreamingCard();
         DataObject.RemovePastingHandler(input, OnPasting);
-        controller.Changed -= Refresh; controller.RichMessage -= Append; controller.HistoryCleared -= HistoryCleared;
+        controller.Changed -= Refresh; controller.RichMessage -= Append; controller.StreamingText -= OnStreamingText; controller.HistoryCleared -= HistoryCleared;
         pendingImages.Clear(); attachmentPreviews.Children.Clear(); messages.Children.Clear(); displayedPictures.Clear();
         DisplayedImageBytes = 0; DisplayedImagePixels = 0; lifetime.Dispose();
     }

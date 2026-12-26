@@ -116,33 +116,6 @@ namespace VPet_Simulator.Core
             }
             else
             {
-                // 其余代码保持不变
-                if (m.PlayingVoice)
-                {
-                    if (m.windowMediaPlayerAvailable)
-                    {
-                        TimeSpan ts = Dispatcher.Invoke(() => m.VoicePlayer?.Clock?.NaturalDuration.HasTimeSpan == true ? (m.VoicePlayer.Clock.NaturalDuration.TimeSpan - (m.VoicePlayer.Clock.CurrentTime ?? TimeSpan.Zero)) : TimeSpan.Zero);
-                        if (ts.TotalSeconds > 2)
-                        {
-                            return;
-                        }
-                        else
-                        {
-                            //Console.WriteLine(1);
-                        }
-                    }
-                    else
-                    {
-                        Dispatcher.Invoke(() =>
-                        {
-                            if (m.soundPlayer.IsLoadCompleted)
-                            {
-                                m.PlayingVoice = false;
-                                m.soundPlayer.PlaySync();
-                            }
-                        });
-                    }
-                }
                 ShowTimer.Stop();
                 EndTimer.Start();
                 if ((m.DisplayType.Name == graphName || m.DisplayType.Type == GraphInfo.GraphType.Say) && m.DisplayType.Animat != GraphInfo.AnimatType.C_End)
@@ -258,7 +231,7 @@ namespace VPet_Simulator.Core
         public void DealWithUpdate((string fullText, string changedText) data)
         {
             timeleft = data.fullText.Length;
-            Task.Run(() =>
+            _ = Task.Run(async () =>
             {
                 int sleeptime = 0;
                 lock (nextshowLock)
@@ -275,8 +248,8 @@ namespace VPet_Simulator.Core
                     }
                 }
                 if (sleeptime > 0) //处理前等待
-                    Thread.Sleep(sleeptime);
-                Dispatcher.Invoke(() => { TText.Text = data.fullText; });
+                    await Task.Delay(sleeptime).ConfigureAwait(false);
+                await Dispatcher.InvokeAsync(() => { TText.Text = data.fullText; });
             });
 
         }
@@ -285,31 +258,8 @@ namespace VPet_Simulator.Core
         /// </summary>
         public void DealWithStreamFinish(string fullText)
         {
-            Task.Run(() =>
+            _ = Task.Run(() =>
             {
-                if (m.PlayingVoice)
-                {
-                    if (m.windowMediaPlayerAvailable)
-                    {
-                        TimeSpan ts = Dispatcher.Invoke(() => m.VoicePlayer?.Clock?.NaturalDuration.HasTimeSpan == true ? (m.VoicePlayer.Clock.NaturalDuration.TimeSpan - (m.VoicePlayer.Clock.CurrentTime?? TimeSpan.Zero)) : TimeSpan.Zero);
-                        while (ts.TotalSeconds > 2)
-                        {
-                            ts = Dispatcher.Invoke(() => m.VoicePlayer?.Clock?.NaturalDuration.HasTimeSpan == true ? (m.VoicePlayer.Clock.NaturalDuration.TimeSpan - (m.VoicePlayer.Clock.CurrentTime ?? TimeSpan.Zero)) : TimeSpan.Zero);
-                            Thread.Sleep(100);
-                        }
-                    }
-                    else
-                    {
-                        Dispatcher.Invoke(() =>
-                        {
-                            if (m.soundPlayer.IsLoadCompleted)
-                            {
-                                m.PlayingVoice = false;
-                                m.soundPlayer.PlaySync();
-                            }
-                        });
-                    }
-                }
                 if (oldsaystream?.CurrentText.ToString() == fullText)
                 {
                     oldsaystream.Event_Update -= DealWithUpdate;

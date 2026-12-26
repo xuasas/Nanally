@@ -1,7 +1,7 @@
-PNGAnimation#nanally.say.normal:|path#say-normal:|mode#Nomal:|graph#Common:|animat#Single:|loop#true:|
-PNGAnimation#nanally.say.normal:|path#say-normal:|mode#Happy:|graph#Common:|animat#Single:|loop#true:|
-PNGAnimation#nanally.say.normal:|path#say-normal:|mode#PoorCondition:|graph#Common:|animat#Single:|loop#true:|
-PNGAnimation#nanally.say.normal:|path#say-normal:|mode#Ill:|graph#Common:|animat#Single:|loop#true:|
+PNGAnimation#nanally.say.normal:|frames#say-normal/0001_120.png@120,../character-512-v1/pool/f009.png@100,../character-512-v1/pool/f010.png@140,../character-512-v1/pool/f009.png@100:|mode#Nomal:|graph#Common:|animat#Single:|loop#true:|
+PNGAnimation#nanally.say.normal:|frames#say-normal/0001_120.png@120,../character-512-v1/pool/f009.png@100,../character-512-v1/pool/f010.png@140,../character-512-v1/pool/f009.png@100:|mode#Happy:|graph#Common:|animat#Single:|loop#true:|
+PNGAnimation#nanally.say.normal:|frames#say-normal/0001_120.png@120,../character-512-v1/pool/f009.png@100,../character-512-v1/pool/f010.png@140,../character-512-v1/pool/f009.png@100:|mode#PoorCondition:|graph#Common:|animat#Single:|loop#true:|
+PNGAnimation#nanally.say.normal:|frames#say-normal/0001_120.png@120,../character-512-v1/pool/f009.png@100,../character-512-v1/pool/f010.png@140,../character-512-v1/pool/f009.png@100:|mode#Ill:|graph#Common:|animat#Single:|loop#true:|
 PNGAnimation#nanally.walk.left:|path#walk-left:|mode#Nomal:|graph#Common:|animat#B_Loop:|loop#true:|
 PNGAnimation#nanally.walk.left:|path#walk-left:|mode#Happy:|graph#Common:|animat#B_Loop:|loop#true:|
 PNGAnimation#nanally.walk.left:|path#walk-left:|mode#PoorCondition:|graph#Common:|animat#B_Loop:|loop#true:|

@@ -59,14 +59,6 @@ namespace VPet_Simulator.Windows
             }
         }
         /// <summary>
-        /// 播放声音大小
-        /// </summary>
-        public double VoiceVolume
-        {
-            get => (double)GetFloat("voicevolume", 0.5);
-            set => SetFloat("voicevolume", value);
-        }
-        /// <summary>
         /// 是否为更大的屏幕
         /// </summary>
         public bool IsBiggerScreen
@@ -537,8 +529,6 @@ namespace VPet_Simulator.Windows
         }
 
         public void SetZoomLevel(double level) => mw.SetZoomLevel(level);
-
-        public void SetVoiceVolume(double volume) { VoiceVolume = volume; mw.Main.PlayVoiceVolume = volume; }
 
         public void SetAutoSaveInterval(int interval)
         {

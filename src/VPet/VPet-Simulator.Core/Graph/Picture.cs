@@ -1,13 +1,10 @@
-using LinePutScript;
-using SkiaSharp;
+﻿using LinePutScript;
 using System;
 using System.IO;
 using System.Linq;
-using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Controls;
 using System.Windows.Media.Imaging;
-using static System.Windows.Forms.VisualStyles.VisualStyleElement.TextBox;
 using static VPet_Simulator.Core.IGraph;
 using static VPet_Simulator.Core.Picture;
 
@@ -51,19 +48,6 @@ namespace VPet_Simulator.Core
             }
             if (path.Extension != ".png")
                 return;
-            try
-            {
-                using var stream = File.OpenRead(path.FullName);
-                using var codec = SKCodec.Create(stream);
-                if (codec != null && codec.FrameCount > 1)
-                {
-                    APNGAnimation.LoadGraph(graph, path, info);
-                    return;
-                }
-            }
-            catch
-            {
-            }
             int length = info.GetInt("length");
             if (length == 0)
             {
@@ -146,39 +130,39 @@ namespace VPet_Simulator.Core
                     img.Source = new BitmapImage(new Uri(Path));
                     parant.Tag = this;
                 }
-                Task.Run(() => Run(NEWControl));
+                _ = Task.Run(() => RunLoopAsync(NEWControl));
             });
         }
         /// <summary>
         /// 通过控制器运行
         /// </summary>
         /// <param name="Control"></param>
-        public void Run(TaskControl Control)
+        public void Run(TaskControl Control) => RunLoopAsync(Control).GetAwaiter().GetResult();
+
+        private async Task RunLoopAsync(TaskControl control)
         {
-            Thread.Sleep(Length);
-            //判断是否要下一步
-            switch (Control.Type)
+            while (true)
             {
-                case TaskControl.ControlType.Stop:
-                    Control.EndAction?.Invoke();
-                    return;
-                case TaskControl.ControlType.Status_Stoped:
-                    return;
-                case TaskControl.ControlType.Continue:
-                    Control.Type = TaskControl.ControlType.Status_Quo;
-                    Run(Control);
-                    return;
-                case TaskControl.ControlType.Status_Quo:
-                    if (IsLoop)
-                    {
-                        Task.Run(() => Run(Control));
-                    }
-                    else
-                    {
-                        Control.Type = TaskControl.ControlType.Status_Stoped;
-                        Control.EndAction?.Invoke(); //运行结束动画时事件
-                    }
-                    return;
+                await Task.Delay(Length).ConfigureAwait(false);
+                switch (control.Type)
+                {
+                    case TaskControl.ControlType.Stop:
+                        control.EndAction?.Invoke();
+                        return;
+                    case TaskControl.ControlType.Status_Stoped:
+                        return;
+                    case TaskControl.ControlType.Continue:
+                        control.Type = TaskControl.ControlType.Status_Quo;
+                        break;
+                    case TaskControl.ControlType.Status_Quo:
+                        if (!IsLoop)
+                        {
+                            control.Type = TaskControl.ControlType.Status_Stoped;
+                            control.EndAction?.Invoke();
+                            return;
+                        }
+                        break;
+                }
             }
         }
 
@@ -189,17 +173,18 @@ namespace VPet_Simulator.Core
                 Control.EndAction = null;
                 Control.Type = TaskControl.ControlType.Stop;
             }
-            Control = new TaskControl(EndAction);
+            var control = new TaskControl(EndAction);
+            Control = control;
             return img.Dispatcher.Invoke(() =>
             {
                 if (img.Tag == this)
                 {
-                    return new Task(() => Run(Control));
+                    return new Task(() => _ = RunLoopAsync(control));
                 }
                 img.Tag = this;
                 img.Source = new BitmapImage(new Uri(Path));
                 img.Width = 500;
-                return new Task(() => Run(Control));
+                return new Task(() => _ = RunLoopAsync(control));
             });
         }
         /// <summary>

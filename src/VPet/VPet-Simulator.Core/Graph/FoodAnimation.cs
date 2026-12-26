@@ -1,4 +1,4 @@
-using LinePutScript;
+﻿using LinePutScript;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -146,70 +146,67 @@ namespace VPet_Simulator.Core
             /// 运行该图层
             /// </summary>
             public void Run(FrameworkElement This, TaskControl Control)
+                => parent.RunLoopAsync(This, Control).GetAwaiter().GetResult();
+        }
+        private async Task RunLoopAsync(FrameworkElement target, TaskControl control)
+        {
+            int index = 0;
+            while (true)
             {
-                //先显示该图层
-                This.Dispatcher.Invoke(() =>
+                if (index < 0 || index >= Animations.Count)
                 {
-                    if (IsVisiable)
+                    control.Type = TaskControl.ControlType.Status_Stoped;
+                    control.EndAction?.Invoke();
+                    return;
+                }
+                nowid = index;
+                var anim = Animations[index];
+                await target.Dispatcher.InvokeAsync(() =>
+                {
+                    if (anim.IsVisiable)
                     {
-                        This.Visibility = Visibility.Visible;
-                        This.Margin = MarginWI;
-                        This.LayoutTransform = new RotateTransform(Rotate);
-                        This.Opacity = Opacity;
-                        This.Width = Width;
-                        This.Height = Width;
+                        target.Visibility = Visibility.Visible;
+                        target.Margin = anim.MarginWI;
+                        target.LayoutTransform = new RotateTransform(anim.Rotate);
+                        target.Opacity = anim.Opacity;
+                        target.Width = anim.Width;
+                        target.Height = anim.Width;
                     }
                     else
                     {
-                        This.Visibility = Visibility.Collapsed;
+                        target.Visibility = Visibility.Collapsed;
                     }
-
                 });
-                //然后等待帧时间毫秒
-                Thread.Sleep(Time);
-                //判断是否要下一步
-                switch (Control.Type)
+                await Task.Delay(anim.Time).ConfigureAwait(false);
+                switch (control.Type)
                 {
                     case TaskControl.ControlType.Stop:
-                        Control.EndAction?.Invoke();
+                        control.EndAction?.Invoke();
                         return;
                     case TaskControl.ControlType.Status_Stoped:
                         return;
                     case TaskControl.ControlType.Status_Quo:
                     case TaskControl.ControlType.Continue:
-                        if (++parent.nowid >= parent.Animations.Count)
-                            if (parent.IsLoop)
+                        index++;
+                        if (index >= Animations.Count)
+                        {
+                            if (IsLoop)
                             {
-                                parent.nowid = 0;
-                                //让循环动画重新开始立线程,不stackoverflow
-                                Task.Run(() => parent.Animations[0].Run(This, Control));
-                                return;
+                                index = 0;
                             }
-                            else if (Control.Type == TaskControl.ControlType.Continue)
+                            else if (control.Type == TaskControl.ControlType.Continue)
                             {
-                                Control.Type = TaskControl.ControlType.Status_Quo;
-                                parent.nowid = 0;
+                                control.Type = TaskControl.ControlType.Status_Quo;
+                                index = 0;
                             }
                             else
                             {
-                                //parent.endwilldo = () => parent.Dispatcher.Invoke(Hidden);
-                                //parent.Dispatcher.Invoke(Hidden);
-                                Control.Type = TaskControl.ControlType.Status_Stoped;
-                                //等待其他两个动画完成
-                                Control.EndAction?.Invoke(); //运行结束动画时事件
-                                ////延时隐藏
-                                //Task.Run(() =>
-                                //{
-                                //    Thread.Sleep(25);
-                                //    parent.Dispatcher.Invoke(Hidden);
-                                //});
+                                control.Type = TaskControl.ControlType.Status_Stoped;
+                                control.EndAction?.Invoke();
                                 return;
                             }
-                        //要下一步,现在就隐藏图层
-                        //隐藏该图层
-                        //parent.Dispatcher.Invoke(Hidden);
-                        parent.Animations[parent.nowid].Run(This, Control);
-                        return;
+                        }
+                        break;
                 }
             }
         }
@@ -277,7 +274,7 @@ namespace VPet_Simulator.Core
                 }
                 t1?.Start();
                 t2?.Start();
-                Task.Run(() => Animations[0].Run(FoodGrid.Food, NEWControl));
+                _ = Task.Run(() => RunLoopAsync(FoodGrid.Food, NEWControl));
             });
         }
         public void Dispose()

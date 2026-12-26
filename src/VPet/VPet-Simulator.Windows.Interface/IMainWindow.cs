@@ -90,10 +90,6 @@ namespace VPet_Simulator.Windows.Interface
         /// <returns>说话内容</returns>
         ClickText? GetClickText();
         /// <summary>
-        /// 所有照片
-        /// </summary>
-        List<Photo> Photos { get; }
-        /// <summary>
         /// 图片资源
         /// </summary>
         ImageResources ImageSources { get; }
