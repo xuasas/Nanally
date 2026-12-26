@@ -1,4 +1,4 @@
-﻿; Build with Inno Setup 7. RuntimeDir must be a clean, self-contained win-x64 publish.
+﻿; Build with Inno Setup 6 or 7. RuntimeDir must be a clean, self-contained win-x64 publish.
 ; Example: ISCC.exe /DRuntimeDir="D:\path\dist\runtime\Nanally" /DOutputDir="D:\path\dist\installers" Nanally.iss
 ; User data is deliberately outside {app}; there is no UninstallDelete section.
 
@@ -12,7 +12,7 @@
   #define OutputDir AddBackslash(SourceDir) + "dist\installers"
 #endif
 #ifndef AppVersion
-  #define AppVersion "1.0.0"
+  #define AppVersion "1.1.0"
 #endif
 #ifndef InstallAppId
   #define InstallAppId "{{E3C5B304-3C21-4D91-82F7-94206465C828}"
@@ -45,7 +45,9 @@ DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
+#if VER >= 0x07000000
 SetupArchitecture=x64
+#endif
 MinVersion=10.0
 OutputDir={#OutputDir}
 OutputBaseFilename=Nanally-DesktopPet-{#AppVersion}-win-x64-Setup
@@ -63,7 +65,9 @@ RestartIfNeededByRun=no
 SetupLogging=yes
 
 [Languages]
+#if FileExists(CompilerPath + "Languages\ChineseSimplified.isl")
 Name: "chinesesimp"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+#endif
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
